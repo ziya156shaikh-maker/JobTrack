@@ -1,201 +1,166 @@
 
-import { useState } from 'react';
-import './App.css';
 
-function App() {
+import { useState, useEffect } from "react";
+import {
+  BrowserRouter,
+  Routes,
+  Route,
+  NavLink,
+  useLocation
+} from "react-router-dom";
+
+import Dashboard from "./pages/Dashboard";
+import Applications from "./pages/Applications";
+import AddApplication from "./pages/AddApplication";
+import Statistics from "./pages/Statistics";
+import Tracker from "./pages/Tracker";
+import Profile from "./pages/Profile";
+
+import {
+  getApplications,
+  addApplication,
+  updateApplication,
+  deleteApplication
+} from "./services/applicationService";
+
+import "./App.css";
+
+function JobTrack() {
   const [applications, setApplications] = useState([]);
-  const [company, setCompany] = useState('');
-  const [position, setPosition] = useState('');
-  const [status, setStatus] = useState('Applied');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [actionError, setActionError] = useState("");
 
-  function addApplication(event) {
-    event.preventDefault();
+  const location = useLocation();
 
-    if (!company.trim() || !position.trim()) {
-      alert('Please fill in all fields');
-      return;
-    }
+  useEffect(() => {
+    getApplications()
+      .then(data => setApplications(data))
+      .catch(err => setError(err.message || "Could not load applications."))
+      .finally(() => setLoading(false));
+  }, []);
 
-    const newApplication = {
-      id: Date.now(),
-      company,
-      position,
-      status,
-    };
+  const handleAdd = async application => {
+    const saved = await addApplication(application);
+    setApplications(prev => [saved, ...prev]);
+    return saved;
+  };
 
-    setApplications([...applications, newApplication]);
-
-    setCompany('');
-    setPosition('');
-    setStatus('Applied');
-  }
-
-  function deleteApplication(id) {
-    setApplications(
-      applications.filter((application) => application.id !== id)
+  const handleEdit = async (application, changes) => {
+    const updated = await updateApplication(application._id, changes);
+    setApplications(prev =>
+      prev.map(app => app._id === updated._id ? updated : app)
     );
-  }
+    setActionError("");
+  };
 
-  function editApplication(id) {
-  const application = applications.find(
-    (item) => item.id === id
-  );
+  const handleDelete = async id => {
+    if (!window.confirm("Delete this application?")) return;
 
-  const updatedCompany = prompt(
-    'Enter company name:', application.company
-  );
+    try {
+      await deleteApplication(id);
+      setApplications(prev => prev.filter(app => app._id !== id));
+    } catch (err) {
+      setActionError(err.message || "Could not delete application.");
+    }
+  };
 
-  if (updatedCompany === null) return;
+  const handleStatusChange = async (application, newStatus) => {
+    try {
+      const updated = await updateApplication(application._id, {
+        company: application.company,
+        position: application.position,
+        status: newStatus
+      });
 
-  const updatedPosition = prompt(
-    'Enter job position:', application.position
-  );
+      setApplications((prev) =>
+        prev.map((app) =>
+          app._id === updated._id ? updated : app
+        )
+      );
+      setActionError("");
+    } catch (err) {
+      setActionError(err.message || "Could not update application status.");
+    }
+  };
 
-  if (updatedPosition === null) return;
-
-  const updatedStatus = prompt(
-    'Enter status (Applied, Shortlisted, Interview, Selected, Rejected):',
-    application.status
-  );
-
-  if (updatedStatus === null) return;
-
-  const validStatuses = [
-    'Applied',
-    'Shortlisted',
-    'Interview',
-    'Selected',
-    'Rejected'
-  ];
-
-  if (
-    !updatedCompany.trim() ||
-    !updatedPosition.trim() ||
-    !validStatuses.includes(updatedStatus.trim())
-  ) {
-    alert('Please enter valid details and status.');
-    return;
-  }
-
-  setApplications(
-    applications.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            company: updatedCompany.trim(),
-            position: updatedPosition.trim(),
-            status: updatedStatus.trim()
-          }
-        : item
-    )
-  );
-}
+  if (loading) return <h2>Loading JobTrack...</h2>;
+  if (error) return <h2>{error}</h2>;
 
   return (
     <div className="app">
       <aside className="sidebar">
-        <h2>JobTrack</h2>
+        <div className="brand">
+  <div className="brand-logo">JT</div>
+  <h2>JobTrack</h2>
+</div>
+
         <nav>
-          <p>Dashboard</p>
-          <p>My Applications</p>
-          <p>Add Application</p>
+          <NavLink to="/" end>⌂ &nbsp; Dashboard</NavLink>
+          <NavLink to="/applications">▤ &nbsp; Applications</NavLink>
+          <NavLink to="/add">＋ &nbsp; Add Application</NavLink>
+          <NavLink to="/statistics">◫ &nbsp; Statistics</NavLink>
+          <NavLink to="/tracker">
+            <span className="nav-icon">▦</span>
+            <span>Application Tracker</span>
+          </NavLink>
+          <NavLink to="/profile">
+            <span className="nav-icon">👤</span>
+            <span>My Profile</span>
+          </NavLink>
         </nav>
       </aside>
 
       <main className="main">
-        <header>
-          <h1>JobTrack Dashboard</h1>
-          <p>Manage your job applications in one place.</p>
-        </header>
+        {actionError && <p className="form-error" role="alert">{actionError}</p>}
+        <Routes>
+          <Route
+            path="/"
+            element={<Dashboard applications={applications} />}
+          />
 
-        <section className="stats">
-          <div className="stat-card">
-            <h3>Total Applications</h3>
-            <h2>{applications.length}</h2>
-          </div>
+          <Route
+            path="/applications"
+            element={
+              <Applications
+                applications={applications}
+                onEdit={handleEdit}
+                onDelete={handleDelete}
+                successMessage={location.state?.successMessage}
+              />
+            }
+          />
 
-          <div className="stat-card">
-            <h3>Applied</h3>
-            <h2>{applications.filter(a => a.status === 'Applied').length}</h2>
-          </div>
+          <Route
+            path="/add"
+            element={<AddApplication onAdd={handleAdd} />}
+          />
 
-          <div className="stat-card">
-            <h3>Interviews</h3>
-            <h2>{applications.filter(a => a.status === 'Interview').length}</h2>
-          </div>
-
-          <div className="stat-card">
-            <h3>Selected</h3>
-            <h2>{applications.filter(a => a.status === 'Selected').length}</h2>
-          </div>
-        </section>
-
-        <section className="applications">
-          <h2>Add New Application</h2>
-
-          <form onSubmit={addApplication}>
-            <input
-              type="text"
-              placeholder="Company Name"
-              value={company}
-              onChange={(event) => setCompany(event.target.value)}
-            />
-
-            <input
-              type="text"
-              placeholder="Job Position"
-              value={position}
-              onChange={(event) => setPosition(event.target.value)}
-            />
-
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-            >
-              <option>Applied</option>
-              <option>Shortlisted</option>
-              <option>Interview</option>
-              <option>Selected</option>
-              <option>Rejected</option>
-            </select>
-
-            <button type="submit">Add Application</button>
-          </form>
-
-          <h2>My Applications</h2>
-
-          {applications.length === 0 ? (
-            <p>No applications added yet.</p>
-          ) : (
-            applications.map((application) => (
-              <div className="application-item" key={application.id}>
-                <div>
-                  <h3>{application.company}</h3>
-                  <p>{application.position}</p>
-                  <p>Status: {application.status}</p>
-                </div>
-
-               
-
-               <div>
-  <button
-    onClick={() => editApplication(application.id)}
-  >
-    Edit
-  </button>
-
-  <button
-    onClick={() => deleteApplication(application.id)}
-  >
-    Delete
-  </button>
-</div>
-              </div>
-            ))
-          )}
-        </section>
+          <Route
+            path="/statistics"
+            element={<Statistics applications={applications} />}
+          />
+<Route path="/profile" element={<Profile />} />
+         <Route
+  path="/tracker"
+  element={
+    <Tracker
+      applications={applications}
+      onStatusChange={handleStatusChange}
+    />
+  }
+/>
+        </Routes>
       </main>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <JobTrack />
+    </BrowserRouter>
   );
 }
 
